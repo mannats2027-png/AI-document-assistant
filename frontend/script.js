@@ -145,96 +145,61 @@ function removeThinking() {
 
 
 async function askQuestion() {
+    if (askButton.disabled) {
+        return;
+    }
 
-    const question =
-        questionInput.value.trim();
-
+    const question = questionInput.value.trim();
 
     if (!question) {
         return;
     }
 
-
-    addMessage(
-        "user",
-        question
-    );
-
-
+    addMessage("user", question);
     questionInput.value = "";
-
-
     askButton.disabled = true;
-
-    askButton.textContent =
-        "Thinking...";
-
-
+    askButton.textContent = "Thinking...";
     showThinking();
 
-
     try {
-
-        const response =
-            await fetch(
-                "/ask",
-                {
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
-
-                    body: JSON.stringify({
-                        question: question
-                    })
-                }
-            );
-
+        const response = await fetch("/ask", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                question: question,
+            }),
+        });
 
         if (!response.ok) {
-
-            throw new Error(
-                `Server error: ${response.status}`
-            );
+            let detail = `Server error: ${response.status}`;
+            try {
+                const errData = await response.json();
+                if (errData && errData.detail) {
+                    detail = errData.detail;
+                }
+            } catch (_) {
+                // Ignore non-JSON error responses
+            }
+            throw new Error(detail);
         }
 
-
-        const data =
-            await response.json();
-
-
+        const data = await response.json();
         removeThinking();
-
-
-        addMessage(
-            "assistant",
-            data.answer,
-            data.sources || []
-        );
-
-
+        addMessage("assistant", data.answer, data.sources || []);
     } catch (error) {
-
         console.error(error);
-
         removeThinking();
-
-
         addMessage(
             "assistant",
-            "Sorry, I could not connect to the AI server."
+            error.message || "Sorry, I could not connect to the AI server."
         );
+    } finally {
+        askButton.disabled = false;
+        askButton.textContent = "Ask AI";
+        questionInput.focus();
     }
-
-
-    askButton.disabled = false;
-
-    askButton.textContent =
-        "Ask AI";
-
-    questionInput.focus();
 }
 
 

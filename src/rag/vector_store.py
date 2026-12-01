@@ -1,47 +1,42 @@
-import chromadb
+from functools import lru_cache
 
-client = chromadb.PersistentClient(path="data/chroma_db")
 
-collection = client.get_or_create_collection(
-    name="company_policy"
-)
+@lru_cache(maxsize=1)
+def get_collection():
+    """Return the persistent ChromaDB collection, initializing lazily."""
+    import chromadb
+
+    client = chromadb.PersistentClient(path="data/chroma_db")
+    return client.get_or_create_collection(name="company_policy")
 
 
 def store_documents(chunks, embeddings, sources):
-
-    # Make sure chunks and embeddings have same length
+    """Upsert document chunks into ChromaDB after clearing stale source chunks."""
     if len(chunks) != len(embeddings):
         raise ValueError(
-            f"Mismatch: {len(chunks)} chunks but "
-            f"{len(embeddings)} embeddings"
+            f"Mismatch: {len(chunks)} chunks but {len(embeddings)} embeddings"
         )
 
-    # Make sure sources and chunks have same length
     if len(chunks) != len(sources):
         raise ValueError(
-            f"Mismatch: {len(chunks)} chunks but "
-            f"{len(sources)} sources"
+            f"Mismatch: {len(chunks)} chunks but {len(sources)} sources"
         )
 
-    # Create unique IDs
-    ids = [
-        f"{sources[i]}_{i}"
-        for i in range(len(chunks))
-    ]
+    collection = get_collection()
 
-    # Create metadata for every chunk
-    metadatas = [
-        {"source": sources[i]}
-        for i in range(len(chunks))
-    ]
+    # Remove old chunks for re-indexed files so shrunk documents don't leave stale entries.
+    unique_sources = list(set(sources))
+    if unique_sources:
+        collection.delete(where={"source": {"$in": unique_sources}})
 
-    # Use upsert so running the program again
-    # does not cause duplicate ID errors
+    ids = [f"{sources[i]}_{i}" for i in range(len(chunks))]
+    metadatas = [{"source": sources[i]} for i in range(len(chunks))]
+
     collection.upsert(
         ids=ids,
         documents=chunks,
         embeddings=embeddings,
-        metadatas=metadatas
+        metadatas=metadatas,
     )
 
     return collection
